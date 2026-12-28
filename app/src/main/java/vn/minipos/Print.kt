@@ -59,16 +59,74 @@ fun share(context:Context,b:Bill,image:Bitmap){
     context.startActivity(Intent.createChooser(intent,"Gửi hóa đơn"))
 }
 private val timer=Executors.newSingleThreadScheduledExecutor()
-fun printBill(c:Config,b:Bill?):String {
+private fun sendStripes(out:OutputStream,image:Bitmap){
+    val width=image.width
+    out.write(byteArrayOf(27,51,24))
+    val line=IntArray(width)
+    for(top in 0 until image.height step 24){
+        val stripe=ByteArray(6+width*3)
+        byteArrayOf(27,42,33,width.toByte(),(width shr 8).toByte()).copyInto(stripe)
+        repeat(minOf(24,image.height-top)){y->
+            image.getPixels(line,0,width,0,top+y,width,1)
+            line.forEachIndexed{x,p->
+                if(Color.red(p)<150){
+                    val i=5+x*3+y/8
+                    stripe[i]=(stripe[i].toInt() or (128 shr (y%8))).toByte()
+                }
+            }
+        }
+        stripe[stripe.lastIndex]=10
+        out.write(stripe)
+        out.flush()
+        Thread.sleep(35)
+    }
+    out.write(byteArrayOf(27,50))
+}
+private fun plain(c:Config,b:Bill?):ByteArray {
+    val rows=mutableListOf(c.shop,c.info)
+    if(b==null)rows.add("MINIPOS TEST K80 - 123.456 d")
+    else{
+        rows.add("HOA DON #"+b.id)
+        rows.add(b.time.stamp())
+        rows.add(b.buyer)
+        for(l in b.lines){
+            rows.add(l.item.name)
+            rows.add("${l.qty} x ${l.item.price.money()} = ${l.amount.money()}")
+        }
+        rows.add("Tien hang: "+b.goods.money())
+        rows.add("Giam gia: "+b.discount.money())
+        rows.add("Phi giao: "+b.ship.money())
+        rows.add("TONG: "+b.total.money())
+        rows.add(b.note)
+    }
+    rows.add(c.footer)
+    return rows.filter{it.isNotBlank()}.joinToString("\n",postfix="\n"){s->
+        java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD)
+            .replace('đ','d').replace('Đ','D').filter{it in ' '..'~'}.chunked(42).joinToString("\n")
+    }.toByteArray(Charsets.US_ASCII)
+}
+@Suppress("DEPRECATION")
+private fun printerSocket(ctx:Context,addr:InetSocketAddress):Socket {
+    if(addr.address?.isSiteLocalAddress==true){
+        val cm=ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        val wifi=cm.allNetworks.firstOrNull{net->
+            cm.getNetworkCapabilities(net)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)==true &&
+            cm.getLinkProperties(net)?.routes?.any{!it.isDefaultRoute && it.matches(addr.address)}==true
+        }
+        if(wifi!=null)return wifi.socketFactory.createSocket()
+    }
+    return Socket()
+}
+fun printBill(ctx:Context,c:Config,b:Bill?):String {
     require(validIp(c.ip)){"Nhập IP máy in trong Cài đặt"}
-    val image=receipt(c,b)
+    val image=if(c.mode==2)null else receipt(c,b)
     val address=InetSocketAddress(c.ip,c.port)
     // Reconnect only before sending the first byte. A write error is ambiguous.
     for(attempt in 1..2){
-        Socket().use { s ->
-            try { s.connect(address,3000) }
+        printerSocket(ctx,address).use { s ->
+            try { s.tcpNoDelay=true;s.connect(address,4500) }
             catch(e:IOException){
-                if(attempt==2)error("Không kết nối được máy in. Kiểm tra IP và Wi-Fi")
+                if(attempt==2)error("${c.ip}:${c.port} • "+when(e){is SocketTimeoutException->"Hết thời gian chờ";is ConnectException->"Không mở được cổng";else->e.message})
                 Thread.sleep(400)
                 return@use
             }
@@ -76,10 +134,14 @@ fun printBill(c:Config,b:Bill?):String {
             try {
                 val out=s.getOutputStream()
                 out.write(byteArrayOf(27,64))
+                Thread.sleep(100)
+                if(image==null)out.write(plain(c,b))
+                else if(c.mode==0)sendStripes(out,image)
+                else {
                 val w=image.width/8
                 val pixels=IntArray(image.width)
-                for(top in 0 until image.height step 96){
-                    val h=minOf(96,image.height-top)
+                for(top in 0 until image.height step 24){
+                    val h=minOf(24,image.height-top)
                     val packet=ByteArray(8+w*h)
                     byteArrayOf(29,118,48,0,w.toByte(),0,h.toByte(),0).copyInto(packet)
                     repeat(h){ y ->
@@ -91,11 +153,13 @@ fun printBill(c:Config,b:Bill?):String {
                             }
                         }
                     }
-                    out.write(packet)
+                    out.write(packet);Thread.sleep(35)
                 }
-                out.write(byteArrayOf(27,100,5))
+                }
+                out.write(byteArrayOf(10,10,10,10,10))
                 if(c.cut)out.write(byteArrayOf(29,86,1))
                 out.flush()
+                Thread.sleep(350)
                 return "Đã gửi tới máy in. Kiểm tra giấy trước khi in lại"
             } catch(e:IOException){error("Gửi gián đoạn. Kiểm tra bill trước khi in lại")}
             finally {timeout.cancel(false)}

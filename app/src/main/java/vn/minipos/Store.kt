@@ -41,5 +41,5 @@ fun decode(s:String):Book {
 }
 object PrinterQueue {
     private val lock=Mutex()
-    suspend fun send(config:Config,bill:Bill?)=withContext(Dispatchers.IO){lock.withLock{printBill(config,bill)}}
+    suspend fun send(ctx:Context,config:Config,bill:Bill?)=withContext(Dispatchers.IO){lock.withLock{printBill(ctx,config,bill)}}
 }

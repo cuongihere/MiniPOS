@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import subprocess, time, re, xml.etree.ElementTree as ET
-pkg="vn.cuongihere.minipos"
+pkg="vn.cuongihere.minipos.v2"
 def adb(*args):
     return subprocess.check_output(["adb","shell",*map(str,args)],timeout=25).decode().strip()
 def screen():
@@ -22,7 +22,7 @@ def start():
     print(adb("am","start","-W","-n",pkg+"/vn.minipos.MainActivity"))
     time.sleep(4)
 try:
-    adb("wm","size","1080x2400")
+    adb("wm","size","1080x2900")
     adb("wm","density","360")
     start()
     tap("Thêm sản phẩm")
@@ -35,11 +35,18 @@ try:
     tap("Thêm")
     value=next(n.get("text") for n in screen() if n.get("text","").startswith("Xem đơn"))
     tap(value)
+    tap(field=0)
+    adb("input","keyevent","KEYCODE_MOVE_END")
+    adb("input","keyevent",*(["KEYCODE_DEL"]*5))
+    adb("input","text","23500")
+    if "mInputShown=true" in adb("dumpsys","input_method"): adb("input","keyevent","BACK")
     tap("Chỉ lưu đơn")
+    assert any("23.500" in n.get("text","") for n in screen())
     tap("Đóng")
     adb("am","force-stop",pkg)
     start()
     assert any(n.get("text")=="Tồn 9" for n in screen())
+    assert any("25.000" in n.get("text","") for n in screen())
     tap("Hóa đơn")
     tap("Cài đặt")
     # A TCP receiver stands in for the K80. Verify raster width, data and cut.
@@ -53,20 +60,35 @@ try:
         adb("input","text","127.0.0.1")
         time.sleep(.5)
         if "mInputShown=true" in adb("dumpsys","input_method"): adb("input","keyevent","BACK")
-        tap("In thử")
-        conn,_=server.accept()
-        with conn:
-            conn.settimeout(10)
-            raw=conn.makefile("rb").read()
-        assert raw.startswith(bytes([27,64]))
-        p=2
-        while raw[p:p+4]==bytes([29,118,48,0]):
-            w=int.from_bytes(raw[p+4:p+6],"little")
-            h=int.from_bytes(raw[p+6:p+8],"little")
-            assert w==72 and 0<h<=96
-            p+=8+w*h
-        assert p>1000 and raw[p:]==bytes([27,100,5,29,86,1])
-        print("PASS: %d bytes of ESC/POS including 576-dot image and cut" % len(raw))
+        for mode in ["ESC *","Raster","Chữ"]:
+            if mode!="ESC *": tap(mode)
+            tap("In thử")
+            conn,_=server.accept()
+            with conn:
+                conn.settimeout(10)
+                raw=conn.makefile("rb").read()
+            assert raw.startswith(bytes([27,64]))
+            assert raw.endswith(bytes([10]*5+[29,86,1]))
+            if mode=="ESC *":
+                assert raw[2:5]==bytes([27,51,24])
+                p=5
+                while raw[p:p+3]==bytes([27,42,33]):
+                    assert int.from_bytes(raw[p+3:p+5],"little")==576
+                    p+=6+576*3
+                    assert raw[p-1]==10
+                assert p>1000 and raw[p:-8]==bytes([27,50])
+            elif mode=="Raster":
+                p=2
+                while raw[p:p+4]==bytes([29,118,48,0]):
+                    w=int.from_bytes(raw[p+4:p+6],"little")
+                    h=int.from_bytes(raw[p+6:p+8],"little")
+                    assert w==72 and 0<h<=24
+                    p+=8+w*h
+                assert p>1000 and p==len(raw)-8
+            else:
+                assert b"MINIPOS TEST K80" in raw
+            print("PASS",mode,len(raw))
+            time.sleep(1)
     tap("Đóng")
     print("PASS: launch, create item, checkout, restart and verify persisted stock")
 except Exception:

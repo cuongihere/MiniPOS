@@ -14,6 +14,16 @@ class LedgerTest {
         assertEquals(10,restored.item(1).stock)
         assertTrue(runCatching{restored.post(sale)}.isFailure)
     }
+    @Test fun customPrice(){
+        val line=Line(stock.item(1).atPrice("230"),3)
+        val b=sale.copy(lines=listOf(line))
+        val sold=stock.post(b)
+        assertEquals(660L,b.total)
+        assertEquals(340L,b.profit)
+        assertEquals(250L,sold.item(1).price)
+        assertEquals(230L,sold.bills.first().lines.first().item.price)
+        assertEquals(0L,stock.item(1).atPrice("0").price)
+    }
     @Test fun weighted(){assertEquals(150L,stock.adjust(1,10,"Nhập",200).item(1).cost)}
     @Test fun edit(){
         val sold=stock.post(sale)

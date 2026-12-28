@@ -97,12 +97,14 @@ class MainActivity:ComponentActivity(){
     var buyer by remember{mutableStateOf("")}
     var note by remember{mutableStateOf("")}
     var saving by remember{mutableStateOf(false)}
+    var prices by remember{mutableStateOf<Map<Int,String>>(emptyMap())}
+    var result by remember{mutableStateOf("")}
     var printing by remember{mutableStateOf(false)}
     var backup by remember{mutableStateOf<Book?>(null)}
     var month by remember{mutableStateOf(false)}
     var date by remember{mutableStateOf(LocalDate.now())}
     fun msg(s:String){Toast.makeText(ctx,s,Toast.LENGTH_LONG).show()}
-    fun clearCart(){cart=emptyMap();edit=null;discount="";ship="";buyer="";note="";query=""}
+    fun clearCart(){prices=emptyMap();cart=emptyMap();edit=null;discount="";ship="";buyer="";note="";query=""}
     fun close(){if(!saving)page=""}
     fun save(change:()->Book,done:()->Unit){
         if(saving)return
@@ -120,10 +122,10 @@ class MainActivity:ComponentActivity(){
     }
     fun print(b:Bill?,config:Config=data.config){
         if(printing){msg("Đang gửi bill");return}
-        printing=true
+        result="";printing=true
         scope.launch {
-            try{msg(PrinterQueue.send(config,b))}
-            catch(e:Exception){msg(e.message?:"Lỗi máy in")}
+            try{result=PrinterQueue.send(ctx,config,b);msg(result)}
+            catch(e:Exception){result=e.message?:"Lỗi máy in";msg(result)}
             finally{printing=false}
         }
     }
@@ -143,12 +145,13 @@ class MainActivity:ComponentActivity(){
             }catch(e:Exception){msg("Tệp sao lưu không hợp lệ")}
         }
     }
-    val lines=cart.map{(id,n)->Line(edit?.lines?.find{it.item.id==id}?.item?:data.item(id),n)}
+    val lines=cart.map{(id,n)->Line((edit?.lines?.find{it.item.id==id}?.item?:data.item(id)).atPrice(prices[id]),n)}
     val draft=Bill(edit?.id?:data.bills.size+1,edit?.time?:System.currentTimeMillis(),lines,
         discount.toLongOrNull()?:0,ship.toLongOrNull()?:0,buyer,note)
     fun available(i:Item)=i.stock+(edit?.lines?.find{it.item.id==i.id}?.qty?:0)
     fun qty(i:Item,n:Int){
         if(n>available(i)){msg("Kho chỉ còn "+available(i));return}
+        if(n<=0)prices=prices-i.id
         cart=if(n<=0)cart-i.id else cart+(i.id to n)
     }
     val tabs=listOf("Bán hàng","Kho","Hóa đơn","Báo cáo")
@@ -187,7 +190,7 @@ class MainActivity:ComponentActivity(){
                                         if(tab==0)qty(i,n+1) else {selected=i.id;page="stock"}
                                     }){
                                         Text(i.name,fontWeight=FontWeight.Bold,fontSize=17.sp)
-                                        Text(i.price.money(),color=Green,fontWeight=FontWeight.Bold)
+                                        Text((lines.find{it.item.id==i.id}?.item?:i).price.money(),color=Green,fontWeight=FontWeight.Bold)
                                         Text("Tồn ${i.stock}"+if(tab==1)"  •  Vốn "+i.cost.money() else "",color=Muted,fontSize=13.sp)
                                     }
                                     if(tab==0){
@@ -301,7 +304,15 @@ class MainActivity:ComponentActivity(){
             }
         }
         "pay"->Sheet("Xác nhận đơn",::close){
-            lines.forEach{PairRow("${it.qty} × "+it.item.name,it.amount.money())}
+            lines.forEach{line->
+                val id=line.item.id
+                PairRow("${line.qty} × "+line.item.name,line.amount.money())
+                Field("Đơn giá riêng (đ)",prices[id]?:line.item.price.toString(),true){
+                    prices=prices+(id to it)
+                }
+            }
+            val complete=prices.values.none{it.isBlank()}
+            if(!complete)Text("Điền đơn giá hoặc nhập 0 để tặng.",color=Color.Red)
             HorizontalDivider()
             PairRow("Tiền hàng",draft.goods.money())
             Field("Khách hàng / SĐT",buyer){buyer=it}
@@ -316,12 +327,12 @@ class MainActivity:ComponentActivity(){
                     if(send)print(b)
                 }
             }
-            Action("Lưu và in bill",!saving && !printing){submit(true)}
-            OutlinedButton({submit(false)},Modifier.fillMaxWidth(),enabled=!saving){Text("Chỉ lưu đơn")}
+            Action("Lưu và in bill",complete && !saving && !printing){submit(true)}
+            OutlinedButton({submit(false)},Modifier.fillMaxWidth(),enabled=complete && !saving){Text("Chỉ lưu đơn")}
         }
         "detail"->if(bill!=null)Sheet("Hóa đơn #${bill.id}",::close){
             Text(bill.time.stamp()+"  "+bill.buyer)
-            bill.lines.forEach{PairRow("${it.qty} × "+it.item.name,it.amount.money())}
+            bill.lines.forEach{PairRow(it.item.name+" · ${it.qty} × "+it.item.price.money(),it.amount.money())}
             PairRow("Giảm giá",bill.discount.money())
             PairRow("Phí giao",bill.ship.money())
             PairRow("Tổng thu",bill.total.money(),true)
@@ -365,6 +376,13 @@ class MainActivity:ComponentActivity(){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text("Cắt giấy",Modifier.weight(1f));Switch(c.cut,{c=c.copy(cut=it)})
             }
+            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                listOf("ESC *","Raster","Chữ").forEachIndexed{index,label->
+                    FilterChip(c.mode==index,{c=c.copy(mode=index);result=""},{Text(label)})
+                }
+            }
+            Text(if(c.mode==2)"In chữ không dấu" else "Không ra giấy? Thử Chữ hoặc đổi kiểu ảnh.",fontSize=13.sp)
+            if(result.isNotBlank())Text(result,color=Green)
             val cfg=c.copy(port=port.toIntOrNull()?:0)
             val valid=cfg.port in 1..65535 && (c.ip.isEmpty()||validIp(c.ip))
             if(!valid)Text("Kiểm tra IP và cổng",color=Color.Red)

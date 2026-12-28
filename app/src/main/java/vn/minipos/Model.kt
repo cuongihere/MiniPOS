@@ -4,6 +4,7 @@ import java.text.NumberFormat
 import java.util.Locale
 import java.time.*
 
+fun Item.atPrice(value:String?)=copy(price=value?.toLongOrNull()?:price)
 fun Long.money() = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(this) + " đ"
 fun Long.day(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
 data class Item(val id:Int, val name:String, val cost:Long, val price:Long, val stock:Int=0)
@@ -18,7 +19,7 @@ data class Bill(val id:Int, val time:Long, val lines:List<Line>, val discount:Lo
 }
 data class Move(val id:Int,val time:Long,val delta:Int,val after:Int,val reason:String)
 data class Config(val shop:String="MiniPOS",val info:String="",val footer:String="Cảm ơn quý khách!",
-    val ip:String="",val port:Int=9100,val cut:Boolean=true,val width:Int=576)
+    val ip:String="",val port:Int=9100,val cut:Boolean=true,val width:Int=576,val mode:Int=0)
 data class Book(val version:Int=1,val items:List<Item> = emptyList(),val bills:List<Bill> = emptyList(),
     val moves:List<Move> = emptyList(),val config:Config=Config()) {
     fun item(id:Int)=items.first{it.id==id}
