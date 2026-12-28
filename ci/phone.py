@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import subprocess, time, re, xml.etree.ElementTree as ET
-pkg="vn.cuongihere.minipos.v2"
+pkg="vn.cuongihere.minipos.wifi"
 def adb(*args):
     return subprocess.check_output(["adb","shell",*map(str,args)],timeout=25).decode().strip()
 def screen():
@@ -57,11 +57,20 @@ try:
         server.settimeout(12)
         server.bind(("127.0.0.1",9100))
         server.listen()
-        tap(field=3)
+        tap("Tìm máy in Wi-Fi")
+        tap("Quay lại")
+        tap(field=0)
         adb("input","text","127.0.0.1")
         time.sleep(.5)
         if "mInputShown=true" in adb("dumpsys","input_method"): adb("input","keyevent","BACK")
         time.sleep(.8)
+        tap("Kiểm tra kết nối")
+        conn,_=server.accept()
+        with conn:
+            conn.settimeout(6)
+            assert conn.recv(1)==b""
+        assert any("Đã kết nối" in n.get("text","") for n in screen())
+        print("PASS: discovery dialog and connection test without printing")
         for mode in ["ESC *","Raster","Chữ"]:
             if mode!="ESC *": tap(mode)
             tap("In thử")

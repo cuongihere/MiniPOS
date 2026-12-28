@@ -106,7 +106,7 @@ private fun plain(c:Config,b:Bill?):ByteArray {
     }.toByteArray(Charsets.US_ASCII)
 }
 @Suppress("DEPRECATION")
-private fun printerSocket(ctx:Context,addr:InetSocketAddress):Socket {
+fun printerSocket(ctx:Context,addr:InetSocketAddress):Socket {
     if(addr.address?.isSiteLocalAddress==true){
         val cm=ctx.getSystemService(android.net.ConnectivityManager::class.java)
         val wifi=cm.allNetworks.firstOrNull{net->

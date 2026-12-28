@@ -19,7 +19,7 @@ data class Bill(val id:Int, val time:Long, val lines:List<Line>, val discount:Lo
 }
 data class Move(val id:Int,val time:Long,val delta:Int,val after:Int,val reason:String)
 data class Config(val shop:String="MiniPOS",val info:String="",val footer:String="Cảm ơn quý khách!",
-    val ip:String="",val port:Int=9100,val cut:Boolean=true,val width:Int=576,val mode:Int=0)
+    val ip:String="",val port:Int=9100,val cut:Boolean=true,val width:Int=576,val mode:Int=0,val printerName:String?=null)
 data class Book(val version:Int=1,val items:List<Item> = emptyList(),val bills:List<Bill> = emptyList(),
     val moves:List<Move> = emptyList(),val config:Config=Config()) {
     fun item(id:Int)=items.first{it.id==id}

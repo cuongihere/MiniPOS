@@ -364,12 +364,37 @@ class MainActivity:ComponentActivity(){
         "settings"->Sheet("Cài đặt",::close){
             var c by remember{mutableStateOf(data.config)}
             var port by remember{mutableStateOf(c.port.toString())}
-            Field("Tên cửa hàng",c.shop){c=c.copy(shop=it)}
-            Field("Địa chỉ / điện thoại",c.info){c=c.copy(info=it)}
-            Field("Cuối bill",c.footer){c=c.copy(footer=it)}
+            var searching by remember{mutableStateOf(false)}
+            var checking by remember{mutableStateOf(false)}
+            val settingsScope=rememberCoroutineScope()
+            LaunchedEffect(Unit){
+                result=""
+                val name=c.printerName
+                if(name!=null){
+                    try{
+                        withTimeoutOrNull(5500L){
+                            discover(ctx,true){p->
+                                if(!searching && c.printerName==name && p.name==name && (c.ip!=p.ip || port!=p.port.toString())){
+                                    c=c.copy(ip=p.ip,port=p.port)
+                                    port=p.port.toString()
+                                    result="Đã tìm lại $name. Kiểm tra và lưu địa chỉ mới."
+                                }
+                            }
+                        }
+                    }catch(e:CancellationException){throw e}catch(_:Exception){}
+                }
+            }
+            if(searching)PrinterPicker(ctx,{searching=false}){p->
+                searching=false
+                c=c.copy(ip=p.ip,port=p.port,printerName=p.name)
+                port=p.port.toString()
+                result="Đã chọn ${p.name}. Hãy in thử rồi lưu."
+            }
             Text("Máy in Wi-Fi • K80",fontWeight=FontWeight.Bold)
-            Field("IP • ví dụ 192.168.1.50",c.ip){c=c.copy(ip=it.trim())}
-            Field("Cổng TCP",port,true){port=it}
+            Action("Tìm máy in Wi-Fi",!checking && !printing){searching=true}
+            c.printerName?.let{Text(it,color=Green)}
+            Field("IP • ví dụ 192.168.1.50",c.ip){c=c.copy(ip=it.trim(),printerName=null);result=""}
+            Field("Cổng TCP",port,true){port=it;c=c.copy(printerName=null);result=""}
             Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 listOf("ESC *","Raster","Chữ").forEachIndexed{index,label->
                     FilterChip(c.mode==index,{c=c.copy(mode=index);result=""},{Text(label)})
@@ -378,7 +403,20 @@ class MainActivity:ComponentActivity(){
             val cfg=c.copy(port=port.toIntOrNull()?:0)
             val valid=cfg.port in 1..65535 && (c.ip.isEmpty()||validIp(c.ip))
             if(!valid)Text("Kiểm tra IP và cổng",color=Color.Red)
-            OutlinedButton({print(null,cfg)},Modifier.fillMaxWidth(),enabled=valid && c.ip.isNotEmpty() && !printing){Text(if(printing)"Đang gửi…" else "In thử")}
+            val ready=valid && c.ip.isNotEmpty() && !printing && !checking
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                OutlinedButton({
+                    checking=true
+                    result=""
+                    settingsScope.launch{
+                        try{
+                            val message=checkPrinter(ctx,cfg)
+                            if(c.ip==cfg.ip && port.toIntOrNull()==cfg.port)result=message
+                        }finally{checking=false}
+                    }
+                },Modifier.weight(1f),enabled=ready){Text(if(checking)"Đang kiểm tra…" else "Kiểm tra kết nối")}
+                Button({print(null,cfg)},enabled=ready){Text(if(printing)"Đang gửi…" else "In thử")}
+            }
             Text(if(c.mode==2)"In chữ không dấu" else "Không ra giấy? Thử Chữ hoặc đổi kiểu ảnh.",fontSize=13.sp)
             if(result.isNotBlank())Text(result,color=Green)
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
@@ -387,6 +425,9 @@ class MainActivity:ComponentActivity(){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text("Cắt giấy",Modifier.weight(1f));Switch(c.cut,{c=c.copy(cut=it)})
             }
+            Field("Tên cửa hàng",c.shop){c=c.copy(shop=it)}
+            Field("Địa chỉ / điện thoại",c.info){c=c.copy(info=it)}
+            Field("Cuối bill",c.footer){c=c.copy(footer=it)}
             Action("Lưu cài đặt",valid && c.shop.isNotBlank() && !saving){save({data.copy(config=cfg)}){close()}}
             HorizontalDivider()
             Text("Dữ liệu • tệp chứa thông tin khách hàng, hãy lưu riêng tư.",color=Muted)
