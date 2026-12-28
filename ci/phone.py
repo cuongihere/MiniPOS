@@ -61,7 +61,6 @@ try:
         adb("input","text","127.0.0.1")
         time.sleep(.5)
         if "mInputShown=true" in adb("dumpsys","input_method"): adb("input","keyevent","BACK")
-        adb("input","swipe",540,1950,540,950,420)
         time.sleep(.8)
         for mode in ["ESC *","Raster","Chữ"]:
             if mode!="ESC *": tap(mode)
@@ -91,7 +90,7 @@ try:
             else:
                 assert b"MINIPOS TEST K80" in raw
             print("PASS",mode,len(raw))
-            time.sleep(1)
+            time.sleep(1.5)
     adb("input","keyevent","BACK")
     print("PASS: launch, create item, checkout, restart and verify persisted stock")
 except Exception:

@@ -370,23 +370,23 @@ class MainActivity:ComponentActivity(){
             Text("Máy in Wi-Fi • K80",fontWeight=FontWeight.Bold)
             Field("IP • ví dụ 192.168.1.50",c.ip){c=c.copy(ip=it.trim())}
             Field("Cổng TCP",port,true){port=it}
+            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                listOf("ESC *","Raster","Chữ").forEachIndexed{index,label->
+                    FilterChip(c.mode==index,{c=c.copy(mode=index);result=""},{Text(label)})
+                }
+            }
+            val cfg=c.copy(port=port.toIntOrNull()?:0)
+            val valid=cfg.port in 1..65535 && (c.ip.isEmpty()||validIp(c.ip))
+            if(!valid)Text("Kiểm tra IP và cổng",color=Color.Red)
+            OutlinedButton({print(null,cfg)},Modifier.fillMaxWidth(),enabled=valid && c.ip.isNotEmpty() && !printing){Text(if(printing)"Đang gửi…" else "In thử")}
+            Text(if(c.mode==2)"In chữ không dấu" else "Không ra giấy? Thử Chữ hoặc đổi kiểu ảnh.",fontSize=13.sp)
+            if(result.isNotBlank())Text(result,color=Green)
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 listOf(576,512).forEach{w->FilterChip(c.width==w,{c=c.copy(width=w)},{Text("$w điểm")})}
             }
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text("Cắt giấy",Modifier.weight(1f));Switch(c.cut,{c=c.copy(cut=it)})
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                listOf("ESC *","Raster","Chữ").forEachIndexed{index,label->
-                    FilterChip(c.mode==index,{c=c.copy(mode=index);result=""},{Text(label)})
-                }
-            }
-            Text(if(c.mode==2)"In chữ không dấu" else "Không ra giấy? Thử Chữ hoặc đổi kiểu ảnh.",fontSize=13.sp)
-            if(result.isNotBlank())Text(result,color=Green)
-            val cfg=c.copy(port=port.toIntOrNull()?:0)
-            val valid=cfg.port in 1..65535 && (c.ip.isEmpty()||validIp(c.ip))
-            if(!valid)Text("Kiểm tra IP và cổng",color=Color.Red)
-            OutlinedButton({print(null,cfg)},Modifier.fillMaxWidth(),enabled=valid && c.ip.isNotEmpty() && !printing){Text(if(printing)"Đang gửi…" else "In thử")}
             Action("Lưu cài đặt",valid && c.shop.isNotBlank() && !saving){save({data.copy(config=cfg)}){close()}}
             HorizontalDivider()
             Text("Dữ liệu • tệp chứa thông tin khách hàng, hãy lưu riêng tư.",color=Muted)
