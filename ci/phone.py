@@ -40,6 +40,7 @@ try:
     adb("input","keyevent",*(["KEYCODE_DEL"]*5))
     adb("input","text","23500")
     if "mInputShown=true" in adb("dumpsys","input_method"): adb("input","keyevent","BACK")
+    adb("input","swipe",540,1960,540,980,400)
     tap("Chỉ lưu đơn")
     assert any("23.500" in n.get("text","") for n in screen())
     tap("Đóng")
@@ -60,6 +61,8 @@ try:
         adb("input","text","127.0.0.1")
         time.sleep(.5)
         if "mInputShown=true" in adb("dumpsys","input_method"): adb("input","keyevent","BACK")
+        adb("input","swipe",540,1950,540,950,420)
+        time.sleep(.8)
         for mode in ["ESC *","Raster","Chữ"]:
             if mode!="ESC *": tap(mode)
             tap("In thử")
@@ -89,7 +92,7 @@ try:
                 assert b"MINIPOS TEST K80" in raw
             print("PASS",mode,len(raw))
             time.sleep(1)
-    tap("Đóng")
+    adb("input","keyevent","BACK")
     print("PASS: launch, create item, checkout, restart and verify persisted stock")
 except Exception:
     print(adb("logcat","-b","crash","-d")[-4000:])
