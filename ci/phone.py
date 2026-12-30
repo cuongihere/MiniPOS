@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import subprocess, time, re, xml.etree.ElementTree as ET
-pkg="vn.cuongihere.minipos.wifi"
+pkg="vn.cuongihere.minipos.k80"
 def adb(*args):
     return subprocess.check_output(["adb","shell",*map(str,args)],timeout=25).decode().strip()
 def screen():
@@ -71,13 +71,23 @@ try:
             assert conn.recv(1)==b""
         assert any("Đã kết nối" in n.get("text","") for n in screen())
         print("PASS: discovery dialog and connection test without printing")
-        for mode in ["ESC *","Raster","Chữ"]:
+        for mode in ["ESC *","Raster","Chữ","TSPL"]:
             if mode!="ESC *": tap(mode)
             tap("In thử")
             conn,_=server.accept()
             with conn:
                 conn.settimeout(10)
                 raw=conn.makefile("rb").read()
+            if mode=="TSPL":
+                assert raw.startswith(b"SIZE 72 mm,")
+                assert b"GAP 0 mm,0 mm\r\n" in raw
+                m=re.search(rb"CLS\r\nBITMAP 0,8,72,(\d+),0,",raw)
+                assert m
+                raster=raw[m.end():m.end()+72*int(m[1])]
+                assert raster[:72]==b"\xff"*72 and len(set(raster))>1
+                assert raw[m.end()+len(raster):]==b"\r\nPRINT 1,1\r\n"
+                print("PASS: TSPL continuous roll",len(raw))
+                continue
             assert raw.startswith(bytes([27,64]))
             assert raw.endswith(bytes([10]*5+[29,86,1]))
             if mode=="ESC *":

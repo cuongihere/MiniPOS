@@ -339,6 +339,7 @@ class MainActivity:ComponentActivity(){
             if(bill.note.isNotBlank())Text(bill.note)
             if(bill.voided)Text("Đã hủy và hoàn kho") else {
                 Action(if(printing)"Đang gửi…" else "In lại",!printing){page="reprint"}
+                OutlinedButton({runCatching{systemPrint(ctx,data.config,bill)}.onFailure{msg("Không mở được dịch vụ in")}},Modifier.fillMaxWidth()){Text("In qua Android")}
                 OutlinedButton({runCatching{share(ctx,bill,receipt(data.config,bill))}.onFailure{msg("Không tạo được ảnh")}},Modifier.fillMaxWidth()){Text("Chia sẻ ảnh bill")}
                 Row{
                     TextButton({
@@ -384,20 +385,23 @@ class MainActivity:ComponentActivity(){
                     }catch(e:CancellationException){throw e}catch(_:Exception){}
                 }
             }
-            if(searching)PrinterPicker(ctx,{searching=false}){p->
+            if(searching)PrinterPicker(ctx,c.copy(port=port.toIntOrNull()?:0),{searching=false}){p->
                 searching=false
-                c=c.copy(ip=p.ip,port=p.port,printerName=p.name)
+                c=c.copy(ip=p.ip,port=p.port,printerName=p.name.ifBlank{null})
                 port=p.port.toString()
-                result="Đã chọn ${p.name}. Hãy in thử rồi lưu."
+                result="Đã chọn ${p.ip}:${p.port}. Hãy in thử rồi lưu."
             }
             Text("Máy in Wi-Fi • K80",fontWeight=FontWeight.Bold)
             Action("Tìm máy in Wi-Fi",!checking && !printing){searching=true}
             c.printerName?.let{Text(it,color=Green)}
             Field("IP • ví dụ 192.168.1.50",c.ip){c=c.copy(ip=it.trim(),printerName=null);result=""}
             Field("Cổng TCP",port,true){port=it;c=c.copy(printerName=null);result=""}
-            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                listOf("ESC *","Raster","Chữ").forEachIndexed{index,label->
-                    FilterChip(c.mode==index,{c=c.copy(mode=index);result=""},{Text(label)})
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                listOf("ESC *","Raster","Chữ","TSPL").forEachIndexed{index,label->
+                    Surface(onClick={c=c.copy(mode=index);result=""},modifier=Modifier.weight(1f).heightIn(min=46.dp),
+                        shape=RoundedCornerShape(10.dp),color=if(c.mode==index)Green else Paper){
+                        Box(contentAlignment=Alignment.Center){Text(label,color=if(c.mode==index)Color.White else Ink,fontSize=13.sp)}
+                    }
                 }
             }
             val cfg=c.copy(port=port.toIntOrNull()?:0)
@@ -417,12 +421,13 @@ class MainActivity:ComponentActivity(){
                 },Modifier.weight(1f),enabled=ready){Text(if(checking)"Đang kiểm tra…" else "Kiểm tra kết nối")}
                 Button({print(null,cfg)},enabled=ready){Text(if(printing)"Đang gửi…" else "In thử")}
             }
-            Text(if(c.mode==2)"In chữ không dấu" else "Không ra giấy? Thử Chữ hoặc đổi kiểu ảnh.",fontSize=13.sp)
+            Text(when(c.mode){3->"TSPL • K80 giấy liên tục, 203 dpi. Không dùng cho tem có khe.";2->"In chữ không dấu";else->"Máy dùng TSPL? Chọn TSPL rồi in thử."},fontSize=13.sp)
             if(result.isNotBlank())Text(result,color=Green)
+            TextButton({runCatching{systemPrint(ctx,c,null)}.onFailure{msg("Không mở được dịch vụ in")}}){Text("In thử qua Android")}
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 listOf(576,512).forEach{w->FilterChip(c.width==w,{c=c.copy(width=w)},{Text("$w điểm")})}
             }
-            Row(verticalAlignment=Alignment.CenterVertically){
+            if(c.mode!=3)Row(verticalAlignment=Alignment.CenterVertically){
                 Text("Cắt giấy",Modifier.weight(1f));Switch(c.cut,{c=c.copy(cut=it)})
             }
             Field("Tên cửa hàng",c.shop){c=c.copy(shop=it)}

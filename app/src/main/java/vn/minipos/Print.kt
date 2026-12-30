@@ -117,6 +117,37 @@ fun printerSocket(ctx:Context,addr:InetSocketAddress):Socket {
     }
     return Socket()
 }
+// TSPL on continuous 203 dpi stock. BITMAP width is measured in bytes.
+// Never embed customer-supplied text in the command language.
+private fun sendTspl(out:OutputStream,image:Bitmap){
+    val stride=image.width/8
+    val heightMm=(image.height+7)/8+4
+    fun command(s:String)=out.write(s.toByteArray(Charsets.US_ASCII))
+    command("SIZE ${image.width/8} mm,$heightMm mm\r\nGAP 0 mm,0 mm\r\nDIRECTION 1\r\nREFERENCE 0,0\r\nCLS\r\n")
+    command("BITMAP 0,8,$stride,${image.height},0,")
+    val pixels=IntArray(image.width)
+    val row=ByteArray(stride)
+    val buffered=BufferedOutputStream(out,4096)
+    repeat(image.height){y->
+        image.getPixels(pixels,0,image.width,0,y,image.width,1)
+        row.fill((-1).toByte())
+        for(x in pixels.indices)if(Color.red(pixels[x])<150){
+            row[x/8]=(row[x/8].toInt() xor (128 shr (x%8))).toByte()
+        }
+        buffered.write(row)
+    }
+    buffered.flush()
+    command("\r\nPRINT 1,1\r\n")
+}
+
+fun systemPrint(ctx:Context,c:Config,b:Bill?){
+    val helper=androidx.print.PrintHelper(ctx)
+    helper.scaleMode=androidx.print.PrintHelper.SCALE_MODE_FIT
+    helper.colorMode=androidx.print.PrintHelper.COLOR_MODE_MONOCHROME
+    helper.orientation=androidx.print.PrintHelper.ORIENTATION_PORTRAIT
+    helper.printBitmap("MiniPOS "+(b?.id?:"K80"),receipt(c,b))
+}
+
 fun printBill(ctx:Context,c:Config,b:Bill?):String {
     require(validIp(c.ip)){"Nhập IP máy in trong Cài đặt"}
     val image=if(c.mode==2)null else receipt(c,b)
@@ -133,6 +164,9 @@ fun printBill(ctx:Context,c:Config,b:Bill?):String {
             val timeout=timer.schedule(Runnable{runCatching{s.close()}},25,TimeUnit.SECONDS)
             try {
                 val out=s.getOutputStream()
+                if(c.mode==3){
+                    sendTspl(out,requireNotNull(image))
+                }else{
                 out.write(byteArrayOf(27,64))
                 Thread.sleep(100)
                 if(image==null)out.write(plain(c,b))
@@ -158,6 +192,7 @@ fun printBill(ctx:Context,c:Config,b:Bill?):String {
                 }
                 out.write(byteArrayOf(10,10,10,10,10))
                 if(c.cut)out.write(byteArrayOf(29,86,1))
+                }
                 out.flush()
                 Thread.sleep(350)
                 return "Đã gửi tới máy in. Kiểm tra giấy trước khi in lại"

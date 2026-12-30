@@ -34,6 +34,10 @@ private suspend fun resolve(manager:NsdManager,info:NsdServiceInfo):NsdServiceIn
 @Suppress("DEPRECATION")
 suspend fun discover(ctx:Context,rawOnly:Boolean=false,found:(FoundPrinter)->Unit){
     val manager=ctx.getSystemService(Context.NSD_SERVICE) as NsdManager
+    val lock=runCatching{
+        val wifi=ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+        wifi.createMulticastLock("MiniPOS-printer").apply{acquire()}
+    }.getOrNull()
     val queue=Channel<Pair<NsdServiceInfo,String>>(64)
     val listeners=mutableListOf<NsdManager.DiscoveryListener>()
     val seen=mutableSetOf<Pair<String,String>>()
@@ -62,6 +66,7 @@ suspend fun discover(ctx:Context,rawOnly:Boolean=false,found:(FoundPrinter)->Uni
             if(info.port in 1..65535)found(FoundPrinter(service.serviceName,host.hostAddress?:continue,info.port,kind))
         }
     }finally{
+        runCatching{lock?.release()}
         queue.close()
         listeners.forEach{runCatching{manager.stopServiceDiscovery(it)}}
     }
@@ -79,7 +84,7 @@ suspend fun checkPrinter(ctx:Context,c:Config):String=withContext(Dispatchers.IO
 }
 
 @Composable
-fun PrinterPicker(ctx:Context,close:()->Unit,choose:(FoundPrinter)->Unit){
+fun PrinterPicker(ctx:Context,known:Config,close:()->Unit,choose:(FoundPrinter)->Unit){
     val printers=remember{mutableStateListOf<FoundPrinter>()}
     var attempt by remember{mutableIntStateOf(0)}
     var status by remember{mutableStateOf("")}
@@ -94,7 +99,14 @@ fun PrinterPicker(ctx:Context,close:()->Unit,choose:(FoundPrinter)->Unit){
     }
     AlertDialog(onDismissRequest=close,title={Text("Máy in Wi-Fi")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(validIp(known.ip) && known.port in 1..65535){
+                Text("Địa chỉ đã nhập • ${known.ip}:${known.port}")
+                Button({choose(FoundPrinter(known.printerName.orEmpty(),known.ip,known.port,"RAW"))}){
+                    Text("Dùng IP này")
+                }
+            }
             Text(status)
+            Text("Máy không quảng bá qua Wi-Fi? Quay lại và nhập IP trực tiếp.")
             printers.sortedByDescending{it.raw}.forEach{p->
                 HorizontalDivider()
                 Text(p.name)
